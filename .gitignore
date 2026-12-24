@@ -1,0 +1,10 @@
+# Fotos y listas que la app descarga: son de otros y no se pueden republicar
+datos/
+
+# Se publica en Releases, no entre el codigo
+*.exe
+*.zip
+
+# Capturas y reportes de las pruebas
+/salida/
+__pycache__/
