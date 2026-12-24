@@ -16,7 +16,7 @@ using System.Threading;
 using System.Xml.Linq;
 
 [assembly: AssemblyTitle("Lector de consolas con Pico")]
-[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 
 namespace PicoConsolas
 {
@@ -176,7 +176,7 @@ namespace PicoConsolas
                 Thread.Sleep(200);
                 Send("\r\x01");
                 try { ReadUntil("raw REPL; CTRL-B to exit\r\n>", 2000); return; }
-                catch (TimeoutException) { if (attempt == 2) throw; }
+                catch (TimeoutException) { if (attempt == 2) throw new InvalidOperationException(Idioma.T("Esta Pico tiene otro programa, sin MicroPython.\n\n1.  Desconéctala del USB.\n2.  Mantén presionado el botón BOOTSEL.\n3.  Conéctala y suelta el botón.\n4.  Pulsa «Flashear Pico». Eso borra el programa que tiene.")); }
             }
         }
 

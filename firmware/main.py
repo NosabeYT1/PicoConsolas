@@ -5,18 +5,19 @@
 #   uart  : mismos pines que PS5, velocidad libre
 #
 # Protocolo USB (lineas de texto):
-#   PC -> Pico   !id | !mode ps5 | !mode xbox | !mode uart 115200 | !force | !bootsel
+#   PC -> Pico   !id | !mode ps5 | !mode xbox | !mode uart 115200 | !force | !test | !bootsel
 #                cualquier otra linea se envia por el UART (en PS5 se agrega el checksum)
 #   Pico -> PC   #...   estado
+#                #prueba ok|externo|tierra|abierto|pin|datos   resultado de !test
 #                <...   linea recibida por UART
 #                P,<tipo>,<codigo hex>,<microsegundos desde el codigo anterior>
 import sys
 import time
 import select
 from array import array
-from machine import Pin, UART
+from machine import Pin, UART, mem32
 
-VERSION = "1.1"
+VERSION = "1.2"
 CFG = "modo.txt"
 PIN_TX, PIN_RX = 0, 1
 PIN_SDA, PIN_SCL = 0, 1
@@ -273,6 +274,77 @@ class XboxMode:
         self.i2c.deinit()
 
 
+def read_pulled_down(a, b):
+    """Lee GP0 y GP1 con su resistencia interna a GND.
+
+    En la Pico 2 (errata RP2350-E9) un pin que estuvo en alto puede quedarse arriba solo:
+    se apaga la entrada un momento para que baje. Un voltaje externo si se mantiene.
+    """
+    pads = 0x40038000 if "RP2350" in sys.implementation._machine else 0x4001C000
+    a.init(Pin.IN, Pin.PULL_DOWN)
+    b.init(Pin.IN, Pin.PULL_DOWN)
+    for alias in (0x3000, 0x2000):  # borrar y volver a poner el bit IE
+        for n in (PIN_TX, PIN_RX):
+            mem32[pads + alias + 4 + 4 * n] = 0x40
+        time.sleep_ms(2)
+    return a.value(), b.value()
+
+
+def drives(src, dst):
+    """True si dst sigue a src en contra de la resistencia interna de dst."""
+    dst.init(Pin.IN, Pin.PULL_DOWN)
+    src.init(Pin.OUT, value=1)
+    time.sleep_ms(2)
+    high = dst.value()
+    dst.init(Pin.IN, Pin.PULL_UP)
+    src.value(0)
+    time.sleep_ms(2)
+    low = dst.value()
+    src.init(Pin.IN, None)
+    return high == 1 and low == 0
+
+
+def uart_loop():
+    uart = UART(0, 115200, tx=Pin(PIN_TX), rx=Pin(PIN_RX), rxbuf=512, timeout=0)
+    try:
+        time.sleep_ms(2)
+        uart.read()  # basura del arranque
+        for start in range(0, 256, 64):
+            block = bytes(range(start, start + 64))
+            uart.write(block)
+            uart.flush()
+            time.sleep_ms(3)
+            if uart.read() != block:
+                return False
+        return True
+    except OSError:
+        return False
+    finally:
+        uart.deinit()
+
+
+def self_test():
+    """Autoprueba con GP0 y GP1 unidos por un cable, sin consola."""
+    a, b = Pin(PIN_TX, Pin.IN), Pin(PIN_RX, Pin.IN)
+    try:
+        # Primero solo se escucha: si algo externo manda en los pines no se empuja nada.
+        if any(read_pulled_down(a, b)):
+            return "externo"
+        a.init(Pin.IN, Pin.PULL_UP)
+        b.init(Pin.IN, Pin.PULL_UP)
+        time.sleep_ms(2)
+        if not (a.value() and b.value()):
+            return "tierra"
+        ida, vuelta = drives(a, b), drives(b, a)
+        if not ida and not vuelta:
+            return "abierto"
+        if not ida or not vuelta:
+            return "pin"
+        return "ok" if uart_loop() else "datos"
+    finally:
+        read_pulled_down(a, b)  # deja los pines descargados
+
+
 def make_mode(text):
     parts = text.split()
     if parts and parts[0] == "xbox":
@@ -327,6 +399,12 @@ class App:
         elif line == "!force":
             if self.mode:
                 self.mode.force()
+        elif line == "!test":
+            if self.mode:
+                self.mode.close()
+                self.mode = None
+            out("#prueba " + self_test())
+            self.set_mode(self.name or load_cfg())
         elif line == "!bootsel":
             import machine
             machine.bootloader()

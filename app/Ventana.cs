@@ -65,7 +65,7 @@ namespace PicoConsolas
         readonly ObservableCollection<Fila> filas = new ObservableCollection<Fila>();
         readonly RadioButton[] modos;
         readonly ComboBox puertos, baudios;
-        readonly Button leer, borrar, forzar, limpiar, guardar, conectar, flashear, actualizar, enviar, verRegistro, avisoSi, avisoNo;
+        readonly Button leer, borrar, forzar, limpiar, guardar, conectar, flashear, actualizar, enviar, verRegistro, avisoSi, avisoNo, probar;
         readonly TextBox registro, comando;
         readonly ListBox lista;
         readonly DispatcherTimer vigia = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -76,6 +76,8 @@ namespace PicoConsolas
         bool picoBoot;      // hay una Pico en BOOTSEL
         TaskCompletionSource<string> reply;
         TaskCompletionSource<bool> aviso;
+        TaskCompletionSource<string> prueba;
+        public Action<string> PicoSimulada = null; // solo para pruebas\Pruebas.cs
 
         static string T(string es) { return Idioma.T(es); }
         E El<E>(string name) where E : class { return (E)Win.FindName(name); }
@@ -88,7 +90,7 @@ namespace PicoConsolas
             puertos = El<ComboBox>("puertos"); baudios = El<ComboBox>("baudios");
             leer = El<Button>("leer"); borrar = El<Button>("borrar"); forzar = El<Button>("forzar");
             limpiar = El<Button>("limpiar"); guardar = El<Button>("guardar"); conectar = El<Button>("conectar");
-            flashear = El<Button>("flashear"); actualizar = El<Button>("actualizar"); enviar = El<Button>("enviar");
+            flashear = El<Button>("flashear"); probar = El<Button>("probar"); actualizar = El<Button>("actualizar"); enviar = El<Button>("enviar");
             verRegistro = El<Button>("verRegistro"); avisoSi = El<Button>("avisoSi"); avisoNo = El<Button>("avisoNo");
             registro = El<TextBox>("registro"); comando = El<TextBox>("comando"); lista = El<ListBox>("lista");
 
@@ -103,6 +105,7 @@ namespace PicoConsolas
             limpiar.Click += (s, e) => { if (modo == 3) registro.Clear(); else filas.Clear(); };
             guardar.Click += GuardarClick; flashear.Click += FlashearClick; actualizar.Click += ActualizarClick; enviar.Click += EnviarClick;
             conectar.Click += (s, e) => { if (port == null) Connect(); else Disconnect(T("Desconectado.")); };
+            probar.Click += ProbarClick;
             verRegistro.Click += (s, e) => { verLog = !verLog; Acomodar(); };
             comando.TextChanged += (s, e) => Pista();
             comando.KeyDown += (s, e) => { if (e.Key == Key.Enter) { e.Handled = true; EnviarClick(s, e); } };
@@ -300,6 +303,7 @@ namespace PicoConsolas
             conectar.IsEnabled = !busy && (on || puertos.SelectedItem != null);
             conectar.Content = on ? T("Desconectar") : T("Conectar");
             flashear.IsEnabled = !busy; actualizar.IsEnabled = !busy; El<Button>("idioma").IsEnabled = !busy;
+            Ver(probar, on); probar.IsEnabled = !busy;
             // El boton destacado es siempre el siguiente paso.
             bool toca = !on && (picoBoot || picoCom == null);
             flashear.Style = (Style)Win.FindResource(toca ? "Principal" : "Discreto");
@@ -490,7 +494,7 @@ namespace PicoConsolas
             byte[] data;
             using (var w = new WebClient())
             {
-                w.Headers[HttpRequestHeader.UserAgent] = "Mozilla/5.0 PicoConsolas/1.4";
+                w.Headers[HttpRequestHeader.UserAgent] = "Mozilla/5.0 PicoConsolas/1.5";
                 data = await w.DownloadDataTaskAsync(p.Url);
             }
             if (Uf2.Sha(data) == p.Sha256) // solo se guarda la foto ya revisada
@@ -511,7 +515,7 @@ namespace PicoConsolas
         }
 
         // ------------------------------------------------------------ avisos
-        public Task<bool> Avisar(string titulo, string texto, string si, bool preguntar, bool peligro = false)
+        public Task<bool> Avisar(string titulo, string texto, string si, bool preguntar, bool peligro = false, string no = null)
         {
             if (aviso != null) aviso.TrySetResult(false);
             aviso = new TaskCompletionSource<bool>();
@@ -519,6 +523,7 @@ namespace PicoConsolas
             El<TextBlock>("avisoTexto").Text = texto;
             avisoSi.Content = si;
             avisoSi.Style = (Style)Win.FindResource(peligro ? "Peligroso" : "Principal");
+            avisoNo.Content = no ?? T("Cancelar");
             Ver(avisoNo, preguntar);
             Ver(El<Grid>("velo"), true);
             (peligro ? avisoNo : avisoSi).Focus();
@@ -732,6 +737,7 @@ namespace PicoConsolas
             port = null;
             lineUp = false;
             if (reply != null) reply.TrySetResult(null);
+            if (prueba != null) prueba.TrySetResult(null);
             if (p == null) return;
             try { p.Dispose(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             if (why.Length > 0) { Log(why); Estado(why); }
@@ -756,6 +762,7 @@ namespace PicoConsolas
 
         bool WriteLine(string s)
         {
+            if (PicoSimulada != null) { PicoSimulada(s); return true; }
             if (port == null) return false;
             try { port.Write(s + "\n"); return true; }
             catch (Exception ex) { Disconnect(T("Error al escribir: ") + ex.Message); return false; }
@@ -772,6 +779,8 @@ namespace PicoConsolas
                 if (reply != null && Ps5Log.IsFinal(text)) reply.TrySetResult(text);
             }
             else if (line.StartsWith("P,")) AddPost(line);
+            else if (line.StartsWith("#prueba ")) { if (prueba != null) prueba.TrySetResult(line.Substring(8)); }
+            else if (prueba != null && line == "#error comando desconocido") prueba.TrySetResult("vieja");
             else if (line == "#linea activa") { lineUp = true; Estado(modo == 0 ? T("Señal de la PS5 detectada.") : T("Escuchando a ") + baudios.SelectedItem + T(" baudios.")); }
             else if (line == "#linea esperando") { lineUp = false; Estado(T("Esperando señal de la PS5: revisa los cables y que la fuente esté conectada.")); }
             else if (line == "#linea escuchando") Estado(T("Escuchando códigos de arranque."));
@@ -792,6 +801,76 @@ namespace PicoConsolas
         {
             filas.Add(f);
             lista.ScrollIntoView(f);
+        }
+
+        // ------------------------------------------------------------ autoprueba
+        async void ProbarClick(object sender, RoutedEventArgs e)
+        {
+            if (!await Avisar(T("Probar la Pico y los cables"), T("1.  Desconecta la consola de la Pico.\n2.  Une entre sí las puntas de los cables de GP0 (pin\u00A01) y GP1 (pin\u00A02). Si no tienes cables, une esos dos pines con un puente.\n3.  Deja suelto el cable de GND.\n\nAntes de enviar nada, la Pico comprueba que no llegue voltaje por esos pines."), T("Empezar"), true)) return;
+            while (true)
+            {
+                Estado(T("Probando la Pico y los cables..."));
+                Busy(true);
+                string r;
+                try { r = await Probar(); }
+                finally { Busy(false); }
+                string titulo, texto;
+                bool bien = Diagnostico(r, out titulo, out texto);
+                Log(titulo);
+                Estado(titulo + ".");
+                if (bien) { await Avisar(titulo, texto, T("Entendido"), false); return; }
+                if (!await Avisar(titulo, texto, T("Probar otra vez"), true, false, T("Cerrar"))) return;
+            }
+        }
+
+        async Task<string> Probar()
+        {
+            prueba = new TaskCompletionSource<string>();
+            var mia = prueba.Task;
+            lineUp = false;
+            Log("> !test");
+            if (WriteLine("!test")) await Task.WhenAny(mia, Task.Delay(3000));
+            prueba = null;
+            return mia.IsCompleted ? mia.Result : null;
+        }
+
+        public static bool Diagnostico(string r, out string titulo, out string texto)
+        {
+            switch (r)
+            {
+                case "ok":
+                    titulo = T("La Pico y los cables funcionan");
+                    texto = T("La Pico envió y recibió bien por GP0 y GP1. Separa los cables antes de conectar la consola.\n\nEsta prueba no revisa el cable de GND ni las soldaduras de la consola.");
+                    return true;
+                case "abierto":
+                    titulo = T("GP0 y GP1 no están unidos");
+                    texto = T("Lo que sale por un pin no llega al otro. Revisa que las puntas se toquen y las soldaduras de los pines 1 y 2.\n\nPara saber si es un cable, une los dos pines directamente en la Pico: si así funciona, el fallo está en los cables.");
+                    return false;
+                case "externo":
+                    titulo = T("Llega voltaje a los pines");
+                    texto = T("Hay voltaje en GP0 o GP1, así que la Pico no envió nada. Desconecta la consola y revisa que ningún cable toque 3V3, VSYS o VBUS.");
+                    return false;
+                case "tierra":
+                    titulo = T("GP0 o GP1 tocan GND");
+                    texto = T("Desconecta la consola y busca un puente de soldadura entre los pines 1, 2 y 3.\n\nSi uniste también el cable de GND, sepáralo y repite la prueba.");
+                    return false;
+                case "pin":
+                    titulo = T("Un pin de la Pico falla");
+                    texto = T("La señal pasa en un sentido, pero no en el otro. Repite la prueba uniendo los pines 1 y 2 directamente en la Pico. Si falla igual, GP0 o GP1 puede estar dañado: usa otra Pico.");
+                    return false;
+                case "datos":
+                    titulo = T("Los datos llegan con errores");
+                    texto = T("Los cables están unidos, pero parte de los datos se pierde. Usa cables más cortos y revisa que las uniones estén firmes.");
+                    return false;
+                case "vieja":
+                    titulo = T("La Pico tiene un programa anterior");
+                    texto = T("Pulsa «Actualizar la Pico» para instalar el que incluye esta prueba.");
+                    return false;
+                default:
+                    titulo = T("La Pico no contestó");
+                    texto = T("Desconéctala del USB, conéctala otra vez y repite la prueba. Si sigue igual, pulsa «Actualizar la Pico».");
+                    return false;
+            }
         }
 
         // ------------------------------------------------------------ PS5
@@ -895,7 +974,7 @@ namespace PicoConsolas
                     string text;
                     using (var w = new WebClient { Encoding = Encoding.UTF8 })
                     {
-                        w.Headers[HttpRequestHeader.UserAgent] = "PicoConsolas/1.4";
+                        w.Headers[HttpRequestHeader.UserAgent] = "PicoConsolas/1.5";
                         text = await w.DownloadStringTaskAsync(ps ? ErrorDb.Ps5Url : ErrorDb.XboxUrl);
                     }
                     if (ps) Db.LoadPs5(text); else Db.LoadXbox(text); // valida antes de guardar

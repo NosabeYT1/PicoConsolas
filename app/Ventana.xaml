@@ -238,6 +238,7 @@
             <TextBlock x:Name="picoTexto" Foreground="{DynamicResource Tenue}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,12"/>
             <ComboBox x:Name="puertos" Margin="0,0,0,8" AutomationProperties.Name="Puerto de la Pico"/>
             <Button x:Name="conectar" Content="Conectar" Margin="0,0,0,8"/>
+            <Button x:Name="probar" Content="Probar Pico y cables" Margin="0,0,0,8" Visibility="Collapsed"/>
             <Button x:Name="flashear" Content="Flashear Pico"/>
           </StackPanel>
         </Border>

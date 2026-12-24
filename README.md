@@ -13,7 +13,7 @@ La app está en español e inglés. Te pregunta el idioma la primera vez y puede
 ![Ventana de la app con datos de ejemplo](docs/captura.png)
 
 > [!WARNING]
-> **Beta: todavía no se ha probado con una Pico ni con una consola reales.** Solo ha pasado pruebas simuladas.
+> **Beta: todavía no se ha probado con una consola real.** En una Raspberry Pi Pico real funcionan el flasheo, el cambio de modo, la autoprueba y el envío y recepción por UART; la lectura de códigos de una consola solo ha pasado pruebas simuladas.
 > Un error de conexión puede dañar la consola o la Pico. Úsalo bajo tu propio riesgo, mide antes de conectar y no lo uses si no tienes experiencia soldando en placas.
 
 ## Qué necesitas
@@ -49,6 +49,14 @@ Todos los modos usan los mismos tres pines de la Pico. Elige el modo **antes** d
    - **Xbox:** enciéndela. Los códigos aparecen solos.
 
 Para cambiar de consola basta con elegir otra opción; no hay que volver a flashear.
+
+### Probar la Pico y los cables
+
+Con la Pico conectada y **sin la consola**, une entre sí las puntas de los cables de GP0 y GP1 y pulsa **Probar Pico y cables**. La app dice si todo funciona o qué revisar: cable suelto, contacto con GND, voltaje en los pines o un pin dañado.
+
+Si llega voltaje a los pines, la Pico no envía nada. La prueba no revisa el cable de GND ni las soldaduras de la consola.
+
+Si flasheaste la Pico con la versión 1.4, pulsa antes **Actualizar la Pico**.
 
 El `.exe` no está firmado, así que Windows puede mostrar una advertencia al abrirlo. También puedes compilarlo tú.
 

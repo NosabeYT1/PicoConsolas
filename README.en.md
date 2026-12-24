@@ -13,7 +13,7 @@ The app is available in Spanish and English. It asks for your language the first
 ![App window](docs/screenshot.png)
 
 > [!WARNING]
-> **Beta: not yet tested with a real Pico or a real console.** It has only passed simulated tests.
+> **Beta: not yet tested with a real console.** On a real Raspberry Pi Pico, flashing, switching modes, the self-test and sending and receiving over UART work; reading codes from a console has only passed simulated tests.
 > A wiring mistake can damage the console or the Pico. Use it at your own risk, measure before connecting, and do not use it if you have no experience soldering on circuit boards.
 
 ## What you need
@@ -49,6 +49,14 @@ Every mode uses the same three Pico pins. Choose the mode **before** connecting 
    - **Xbox:** turn it on. Codes appear on their own.
 
 To switch consoles, just choose another option; there is no need to flash again.
+
+### Testing the Pico and the wires
+
+With the Pico connected and **without the console**, join the free ends of the GP0 and GP1 wires and press **Test Pico and wires**. The app says whether everything works or what to check: a loose wire, contact with GND, voltage on the pins or a damaged pin.
+
+If voltage reaches the pins, the Pico sends nothing. The test does not check the GND wire or the solder joints on the console.
+
+If you flashed the Pico with version 1.4, press **Update the Pico** first.
 
 The `.exe` is not signed, so Windows may show a warning when you open it. You can also build it yourself.
 

@@ -232,10 +232,71 @@ namespace PicoConsolas
             Check(raros.Count == 0, "sin textos por traducir " + string.Join(" | ", raros));
         }
 
+        static string Aviso(Ventana v) { return Visible(v, "velo") ? ((System.Windows.Controls.TextBlock)v.Win.FindName("avisoTitulo")).Text : ""; }
+        static void EsperarAviso(Ventana v, string titulo, string que)
+        {
+            var fin = DateTime.UtcNow.AddSeconds(6);
+            while (Aviso(v) != titulo && DateTime.UtcNow < fin) Turno(v);
+            Check(Aviso(v) == titulo, que);
+        }
+
+        static void Autoprueba(string dir)
+        {
+            foreach (var ingles in new[] { false, true })
+            {
+                var v = new Ventana { Animar = false };
+                v.Win.Show();
+                Boton(v, ingles ? "idiomaEn" : "idiomaEs");
+                Check(!Visible(v, "probar"), "sin Pico conectada no se ofrece la autoprueba");
+                ((UIElement)v.Win.FindName("probar")).Visibility = Visibility.Visible;
+                v.Win.Width = v.Win.MinWidth; v.Win.Height = v.Win.MinHeight;
+                string l = ingles ? "en-" : "";
+                Foto(v, Path.Combine(dir, l + "prueba-boton.png"));
+
+                string manda = "";
+                string[] contesta = { "#prueba abierto", "#error comando desconocido", null, "#prueba ok" };
+                int n = 0;
+                v.PicoSimulada = s =>
+                {
+                    manda += s + ";";
+                    var r = contesta[n++];
+                    if (r != null) v.Win.Dispatcher.BeginInvoke(new Action(() => { v.Received(r); if (r[1] == 'p') { v.Received("#linea esperando"); v.Received("#modo ps5"); } }));
+                };
+                Boton(v, "probar");
+                EsperarAviso(v, Idioma.T("Probar la Pico y los cables"), "la autoprueba explica los pasos");
+                Check(manda == "", "no envia nada antes de confirmar");
+                Foto(v, Path.Combine(dir, l + "prueba-pasos.png")); if (ingles) SinEspanol(v, "autoprueba");
+                Boton(v, "avisoSi"); EsperarAviso(v, Idioma.T("GP0 y GP1 no están unidos"), "cable suelto");
+                Foto(v, Path.Combine(dir, l + "prueba-abierto.png")); if (ingles) SinEspanol(v, "cable suelto");
+                Boton(v, "avisoSi"); EsperarAviso(v, Idioma.T("La Pico tiene un programa anterior"), "firmware anterior");
+                Boton(v, "avisoSi"); EsperarAviso(v, Idioma.T("La Pico no contestó"), "Pico muda");
+                Boton(v, "avisoSi"); EsperarAviso(v, Idioma.T("La Pico y los cables funcionan"), "autoprueba correcta");
+                Foto(v, Path.Combine(dir, l + "prueba-ok.png")); if (ingles) SinEspanol(v, "autoprueba correcta");
+                Boton(v, "avisoSi"); Turno(v);
+                Check(!Visible(v, "velo") && manda == "!test;!test;!test;!test;", "la autoprueba termina y se puede repetir");
+                v.Avisar("x", "y", "z", true);
+                Check((string)((System.Windows.Controls.Button)v.Win.FindName("avisoNo")).Content == Idioma.T("Cancelar"), "los demas avisos conservan Cancelar");
+                Boton(v, "avisoNo");
+                v.PicoSimulada = null;
+                v.Win.Close();
+            }
+            // Cada resultado que puede mandar el firmware tiene su propia explicacion.
+            var titulos = new HashSet<string>();
+            string t, x;
+            foreach (Match m in Regex.Matches(File.ReadAllText("firmware\\main.py"), "return \"([a-z]+)\"(?: if [a-z_()]+ else \"([a-z]+)\")?"))
+                foreach (var r in new[] { m.Groups[1].Value, m.Groups[2].Value }.Where(s => s.Length > 0 && s != "ps"))
+                    { Check(Ventana.Diagnostico(r, out t, out x) == (r == "ok"), "resultado " + r); titulos.Add(t); }
+            Ventana.Diagnostico(null, out t, out x);
+            Check(titulos.Count == 6 && !titulos.Contains(t), "un texto por resultado");
+            Idioma.Ingles = false;
+            File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "datos", "idioma.txt"), "es");
+        }
+
         static void Capturas(string dir)
         {
             System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             Idiomas(dir);
+            Autoprueba(dir);
             var v = new Ventana { Animar = false };
             v.Win.Show();
             v.Db.LoadPs5("<errorCodes><errorCode><ErrorCode>80050000</ErrorCode><Description>Ejemplo: fallo en el regulador del APU. Revisa cortos en los condensadores del lado del APU.</Description></errorCode></errorCodes>");
@@ -245,8 +306,8 @@ namespace PicoConsolas
             Foto(v, Path.Combine(dir, "ps5-datos.png"));
             using (var w = new System.Net.WebClient { Encoding = Encoding.UTF8 })
             {
-                w.Headers["User-Agent"] = "PicoConsolas/1.4"; var x = w.DownloadString(ErrorDb.XboxUrl);
-                w.Headers["User-Agent"] = "PicoConsolas/1.4"; var p = w.DownloadString(ErrorDb.Ps5Url);
+                w.Headers["User-Agent"] = "PicoConsolas/1.5"; var x = w.DownloadString(ErrorDb.XboxUrl);
+                w.Headers["User-Agent"] = "PicoConsolas/1.5"; var p = w.DownloadString(ErrorDb.Ps5Url);
                 v.Db.LoadXbox(x); v.Db.LoadPs5(p);
             }
             Console.WriteLine("listas reales: PS5 " + v.Db.Ps5Count + ", Xbox " + v.Db.XboxCount);
