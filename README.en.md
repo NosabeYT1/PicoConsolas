@@ -40,7 +40,7 @@ Every mode uses the same three Pico pins. Choose the mode **before** connecting 
 
 ## Usage
 
-1. Open `PicoConsolas.exe` and choose the console.
+1. Download the zip from the [latest release](https://github.com/NosabeYT1/PicoConsolas/releases), extract it, open `PicoConsolas.exe` and choose the console.
 2. Hold BOOTSEL, plug the Pico in over USB, then release. Press **Flash Pico**.
    The app downloads MicroPython 1.29.0 from micropython.org and checks its SHA-256 hash.
 3. Press **Download codes** once to see the descriptions.

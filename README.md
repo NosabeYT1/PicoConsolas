@@ -40,7 +40,7 @@ Todos los modos usan los mismos tres pines de la Pico. Elige el modo **antes** d
 
 ## Uso
 
-1. Abre `PicoConsolas.exe` y elige la consola.
+1. Descarga el zip de la [versión más reciente](https://github.com/NosabeYT1/PicoConsolas/releases), extráelo, abre `PicoConsolas.exe` y elige la consola.
 2. Mantén presionado BOOTSEL, conecta la Pico por USB y suelta. Pulsa **Flashear Pico**.
    La app descarga MicroPython 1.29.0 de micropython.org y comprueba su huella SHA-256.
 3. Pulsa **Descargar códigos** una vez, para ver las descripciones.
